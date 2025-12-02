@@ -12,7 +12,7 @@ def test_part1():
 
 def test_part2():
     result = part2(test_data.split(','))
-    assert result == 13, f'Expected 13 got {result}'
+    assert result == 4174379265, f'Expected 4174379265 got {result}'
 
 
 def digits(n):
@@ -22,8 +22,7 @@ def digits(n):
 def invalid_ids(start, end):
     assert digits(start) % 2 == 0, f'Start {start} does not have even digit count.'
     assert digits(start) == digits(end), f'Start {start} and end {end} do not have same digit count.'
-    length = digits(start)
-    half = length // 2
+    half = digits(start) // 2
     i = start // (10 ** half)
 
     while True:
@@ -56,14 +55,57 @@ def part1(data):
     return total
 
 
+def part2_invalid_ids(start, end):
+    assert digits(start) == digits(end), f'Start {start} and end {end} do not have same digit count.'
+    ndigits = digits(start)
+    for repeat_len in range(1, ndigits//2 + 1):
+        if ndigits % repeat_len != 0:
+            continue
+
+        # print(f'Checking repeat length {repeat_len} for range {start}-{end}')
+        chunk = start // (10 ** (ndigits - repeat_len))
+        while True:
+            value = chunk
+            for i in range(ndigits // repeat_len - 1):
+                value *= 10 ** repeat_len
+                value += chunk
+
+            if value < start:
+                chunk += 1
+                continue
+            if value > end:
+                break
+
+            # print(f' Found {value}')
+            yield value
+            chunk += 1
+
+
 def part2(data):
-    pass
+    total = 0
+    for pair in data:
+        start, end = map(int, pair.split('-'))
+
+        ids = set()
+        if digits(start) != digits(end):
+            # Assuming we only have ranges that differ by one digit
+            assert digits(start) + 1 == digits(end)
+            # Adjust to just include the even digit counts
+            mid = 10 ** digits(start)
+            ids.update(part2_invalid_ids(start, mid - 1))
+            ids.update(part2_invalid_ids(mid, end))
+        else:
+            ids.update(part2_invalid_ids(start, end))
+
+        # print(ids)
+        total += sum(ids)
+
+    return total
 
 
 if __name__=='__main__':
     with open('input02.txt', 'r') as fh:
         data = fh.read().strip().split(',')
-        print(data)
 
     test_part1()
     print("Part 1:", part1(data))
