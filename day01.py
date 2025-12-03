@@ -60,7 +60,7 @@ def test_part2():
 
 
 def part2():
-    with open('input01.txt', 'r') as fh:
+    with open('inputs/day01/input.txt', 'r') as fh:
         instructions = [l.strip() for l in fh.readlines()]
     print('Part 2:', count_zero_clicks(instructions))
 

@@ -104,7 +104,7 @@ def part2(data):
 
 
 if __name__=='__main__':
-    with open('input02.txt', 'r') as fh:
+    with open('inputs/day02/inputs.txt', 'r') as fh:
         data = fh.read().strip().split(',')
 
     test_part1()
