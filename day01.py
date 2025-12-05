@@ -1,9 +1,8 @@
-
 def count_zeroes(instructions):
     dial = 50
     count = 0
     for move in instructions:
-        direction = 1 if move[0] == 'R' else -1
+        direction = 1 if move[0] == "R" else -1
         distance = int(move[1:])
         # Python modulo operator with positive divisor is always positive
         dial = (dial + direction * distance) % 100
@@ -26,20 +25,20 @@ L82"""
 
 def test_part1():
     result = count_zeroes([l.strip() for l in test_instructions.splitlines()])
-    assert result == 3, f'Expected 3 got {result}'
+    assert result == 3, f"Expected 3 got {result}"
 
 
 def part1():
-    with open('input01.txt', 'r') as fh:
+    with open("input01.txt", "r") as fh:
         instructions = [l.strip() for l in fh.readlines()]
-    print('Part 1:', count_zeroes(instructions))
+    print("Part 1:", count_zeroes(instructions))
 
 
 def count_zero_clicks(instructions):
     dial = 50
     count = 0
     for move in instructions:
-        direction = 1 if move[0] == 'R' else -1
+        direction = 1 if move[0] == "R" else -1
         distance = int(move[1:])
 
         complete_revolutions = distance // 100
@@ -56,16 +55,16 @@ def count_zero_clicks(instructions):
 
 def test_part2():
     result = count_zero_clicks([l.strip() for l in test_instructions.splitlines()])
-    assert result == 6, f'Expected 6 got {result}'
+    assert result == 6, f"Expected 6 got {result}"
 
 
 def part2():
-    with open('inputs/day01/input.txt', 'r') as fh:
+    with open("inputs/day01/input.txt", "r") as fh:
         instructions = [l.strip() for l in fh.readlines()]
-    print('Part 2:', count_zero_clicks(instructions))
+    print("Part 2:", count_zero_clicks(instructions))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     test_part1()
     part1()
 
