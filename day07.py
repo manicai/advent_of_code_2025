@@ -1,3 +1,6 @@
+import functools
+
+
 def part1(data):
     previous_beams = set([data[0].index("S")])
     splits = 0
@@ -15,7 +18,18 @@ def part1(data):
 
 
 def part2(data):
-    pass
+    @functools.cache
+    def count_routes(row_idx, col_idx):
+        if row_idx == len(data):
+            return 1
+        if data[row_idx][col_idx] == ".":
+            return count_routes(row_idx + 1, col_idx)
+        else:
+            assert data[row_idx][col_idx] == "^"
+            return (count_routes(row_idx + 1, col_idx - 1) 
+                    + count_routes(row_idx + 1, col_idx + 1))
+
+    return count_routes(1, data[0].index("S"))
 
 
 test_data = [
