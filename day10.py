@@ -7,7 +7,7 @@ import re
 import time
 
 
-def search(lights, switch_groups):
+def light_search(lights, switch_groups):
     pending = [(lights, 0)]
     # Optimisation: if we've already seen this pattern then no need
     # to search further as we can't have a faster solution from a
@@ -25,10 +25,11 @@ def search(lights, switch_groups):
                     pending.append((switched, i + 1))
 
 
-def fast_search(lights, switch_groups):
+def fast_light_search(lights, switch_groups):
     odd_switch_groups = [g for g in switch_groups if len(g) % 2 == 1]
     even_switch_groups = [(g, 1) for g in switch_groups if len(g) % 2 == 0]
     pending = []
+    seen = set()  # Track visited configurations to avoid redundant work
 
     # Use parity to reduce the search. All off is even parity.
     # So if we start with odd number of lights on, we must use
@@ -36,13 +37,16 @@ def fast_search(lights, switch_groups):
     # to continue.
     if len(lights) % 2 == 0:
         heapq.heappush(pending, (0, lights))
+        seen.add(lights)
     else:
         for group in odd_switch_groups:
-            switched = (lights ^ group)
+            switched = lights ^ group
             if len(switched) == 0:
                 return 1  # Already done
             # assert len(switched) % 2 == 0  # Parity should be even now.
-            heapq.heappush(pending, (1, switched))
+            if switched not in seen:
+                heapq.heappush(pending, (1, switched))
+                seen.add(switched)
 
     # Convert all the odd switches into even switches by combining pairs.
     for a, b in itertools.combinations(odd_switch_groups, 2):
@@ -66,8 +70,12 @@ def fast_search(lights, switch_groups):
         # we inspect will flip wih a cost 2 switch, but a later one will
         # flip with a cost 1 switch leading to a better overall result.
         for switches, cost in even_switch_groups:
-            flipped = current_lights ^ switches
+            flipped = frozenset(current_lights ^ switches)
             flipped_cost = current_cost + cost
+
+            # Early termination if we can't improve best_cost
+            if best_cost is not None and flipped_cost >= best_cost:
+                continue
 
             if len(flipped) == 0:
                 if cost == 1:
@@ -75,10 +83,12 @@ def fast_search(lights, switch_groups):
                     return flipped_cost
                 elif best_cost is None:
                     best_cost = flipped_cost
+                assert best_cost <= flipped_cost
             else:
-                # Only continue if we can do better than best_cost
-                if best_cost is None or flipped_cost < best_cost:
+                # Only continue if we haven't seen this configuration
+                if flipped not in seen:
                     heapq.heappush(pending, (flipped_cost, flipped))
+                    seen.add(flipped)
 
     # assert best_cost is not None
     return best_cost
@@ -89,39 +99,50 @@ def parse_line(line):
     if not match:
         raise ValueError(f"Invalid line format: {line}")
 
-    lights = set(i for i, c in enumerate(match.group(1)) if c == "#")
+    lights = frozenset(i for i, c in enumerate(match.group(1)) if c == "#")
     switches = [
-        set(map(int, s.split(","))) for s in match.group(2).strip("() ").split(") (")
+        frozenset(map(int, s.split(","))) for s in match.group(2).strip("() ").split(") (")
     ]
     joltages = list(map(int, match.group(3).strip("{}").split(",")))
 
     return lights, switches, joltages
 
 
+class Timer:
+    def __init__(self, text="Elapsed time"):
+        self.text = text
+
+    def __enter__(self):
+        self.start = time.time()
+        return self
+
+    def __exit__(self, *args):
+        self.end = time.time()
+        self.interval = self.end - self.start
+        print(f"{self.text}: {self.interval:.2f} seconds", flush=True)
+
+
 # For the full data set:
-#   search : about 20s
-#   fast_search : about 1.3s
-#   multiprocessing with fast_search : just under 1s
+#   light_search : about 20s
+#   fast_light_search : about 1.3s
+#   multiprocessing with fast_light_search : just under 1s
 # (for the test data multiprocessing is predicablely slower due to overheads)
 #
-import time
-
 def part1(data):
-    # start = time.time()
-    with multiprocessing.Pool() as pool:
-        rp = pool.starmap(
-            fast_search,
-            [(lights, switches) for lights, switches, _ in map(parse_line, data)],
+    with Timer("Part 1 search time"):
+        result = sum(
+            fast_light_search(lights, switches)
+            for lights, switches, _ in map(parse_line, data)
         )
-        result = sum(rp)
-
-    # end = time.time()
-    # print(f"Time taken: {end - start:.2f} seconds", flush=True)
     return result
 
 
+def joltage_search(switch_groups, joltages):
+    return 0
+
+
 def part2(data):
-    pass
+    setup = [(switches, joltages) for _, switches, joltages in map(parse_line, data)]
 
 
 test_data = [
@@ -136,8 +157,8 @@ if __name__ == "__main__":
     with input_file.open() as fh:
         data = [line.strip("\n") for line in fh.readlines()]
 
-    # assert part1(test_data) == 7
+    assert part1(test_data) == 7
     print("Part 1:", part1(data), flush=True)
 
-    assert part2(test_data) == -1
+    assert part2(test_data) == 33
     print("Part 2:", part2(data))
