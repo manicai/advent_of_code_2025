@@ -6,6 +6,7 @@ import pathlib
 import re
 import time
 
+import numpy as np
 
 def light_search(lights, switch_groups):
     pending = [(lights, 0)]
@@ -54,8 +55,10 @@ def fast_light_search(lights, switch_groups):
         if len(combined) == 0:
             continue  # Doesn't do anything
         # assert len(combined) % 2 == 0
-        if ((combined, 1) not in even_switch_groups
-            and (combined, 2) not in even_switch_groups):
+        if (combined, 1) not in even_switch_groups and (
+            combined,
+            2,
+        ) not in even_switch_groups:
             even_switch_groups.append((combined, 2))
 
     best_cost = None
@@ -94,6 +97,66 @@ def fast_light_search(lights, switch_groups):
     return best_cost
 
 
+def bitset_light_search(lights, switch_groups):
+    # Convert the set to a bit set. Then we can do all the twiddling with
+    # bit operations (mostly XOR) and test for completion with integer
+    # comparison. Speeds things up but another factor of three.
+    def group_to_int(group):
+        assert max(group) < 10
+        return sum(2**i for i in group)
+
+    odd_switch_groups = [group_to_int(g) for g in switch_groups if len(g) % 2 == 1]
+    even_switch_groups = [
+        (group_to_int(g), 1) for g in switch_groups if len(g) % 2 == 0
+    ]
+    pending = []
+    seen = set()
+
+    lights_set = group_to_int(lights)
+    if len(lights) % 2 == 0:
+        heapq.heappush(pending, (0, lights_set))
+    else:
+        for group in odd_switch_groups:
+            switched = lights_set ^ group
+            if switched == 0:
+                return 1  # Already done
+            if switched not in seen:
+                heapq.heappush(pending, (1, switched))
+                seen.add(switched)
+
+    for a, b in itertools.combinations(odd_switch_groups, 2):
+        combined = a ^ b
+        if combined == 0:
+            continue
+        if (combined, 1) not in even_switch_groups and (combined, 2) not in even_switch_groups:
+            even_switch_groups.append((combined, 2))
+
+    best_cost = None
+    while pending:
+        current_cost, current_lights = heapq.heappop(pending)
+        if best_cost is not None and current_cost >= best_cost:
+            return best_cost
+
+        for switches, cost in even_switch_groups:
+            flipped_cost = current_cost + cost
+
+            if best_cost is not None and flipped_cost >= best_cost:
+                continue
+
+            flipped = current_lights ^ switches
+            if flipped == 0:
+                if cost == 1:
+                    return flipped_cost
+                elif best_cost is None:
+                    best_cost = flipped_cost
+            else:
+                if flipped not in seen:
+                    heapq.heappush(pending, (flipped_cost, flipped))
+                    seen.add(flipped)
+
+    return best_cost
+
+
 def parse_line(line):
     match = re.match(r"\[([.#]+)\] ([^{]+) (\{[^}]+\})", line)
     if not match:
@@ -101,7 +164,8 @@ def parse_line(line):
 
     lights = frozenset(i for i, c in enumerate(match.group(1)) if c == "#")
     switches = [
-        frozenset(map(int, s.split(","))) for s in match.group(2).strip("() ").split(") (")
+        frozenset(map(int, s.split(",")))
+        for s in match.group(2).strip("() ").split(") (")
     ]
     joltages = list(map(int, match.group(3).strip("{}").split(",")))
 
@@ -119,30 +183,39 @@ class Timer:
     def __exit__(self, *args):
         self.end = time.time()
         self.interval = self.end - self.start
-        print(f"{self.text}: {self.interval:.2f} seconds", flush=True)
+        print(f"{self.text}: {self.interval:.3f} seconds", flush=True)
 
 
 # For the full data set:
 #   light_search : about 20s
 #   fast_light_search : about 1.3s
 #   multiprocessing with fast_light_search : just under 1s
-# (for the test data multiprocessing is predicablely slower due to overheads)
+# (for the test data multiprocessing is predictably slower due to overheads)
 #
 def part1(data):
     with Timer("Part 1 search time"):
-        result = sum(
-            fast_light_search(lights, switches)
+        return sum(
+            bitset_light_search(lights, switches)
             for lights, switches, _ in map(parse_line, data)
         )
-    return result
 
 
 def joltage_search(switch_groups, joltages):
+    print(switch_groups, len(joltages))
+    m = np.zeros((len(switch_groups), len(joltages)), dtype=np.int32)
+    for i, group in enumerate(switch_groups):
+        for s in group:
+            m[i, s] = 1
+    print(m)
+    r = np.array(joltages)
+    print(r)
+    soln = np.linalg.lstsq(m.T, r, rcond=None)
+    print(soln)
     return 0
 
 
 def part2(data):
-    setup = [(switches, joltages) for _, switches, joltages in map(parse_line, data)]
+    return sum(joltage_search(switches, joltages) for _, switches, joltages in map(parse_line, data))
 
 
 test_data = [
