@@ -1,7 +1,32 @@
 import pathlib
+import re
+
+
+def parse_input(data):
+    presents = []
+    trees = []
+    i = 0
+    while i < len(data):
+        if m := re.match(r"(\d):", data[i]):
+            index = int(m.group(1))
+            # All the shapes are 3 lines.
+            shape = [data[i + r].strip() for r in range(1, 4)]
+            i += 3
+            assert index == len(presents)
+            presents.append(shape)
+        elif m := re.match(r"(\d+)x(\d+): ([\d ]+)", data[i]):
+            rows = int(m.group(1))
+            cols = int(m.group(2))
+            counts = list(map(int, m.group(3).split()))
+            trees.append((rows, cols, counts))
+        i += 1
+
+    return presents, trees
+
 
 def part1(data):
-    pass
+    presents, trees = parse_input(data)
+
 
 def part2(data):
     pass
