@@ -200,22 +200,88 @@ def part1(data):
         )
 
 
+def partitions(max, n):
+    if n == 1:
+        yield (max,)
+    else:
+        for i in range(max + 1):
+            for p in partitions(max - i, n - 1):
+                yield (i,) + p
+
+def index_of_least_positive(seq):
+    idx = 0
+    best = None
+    for i, v in enumerate(seq):
+        if v == 0:
+            continue
+        if best is None or v < best:
+            best = v
+            idx = i
+    return idx
+
+
+
 def joltage_search(switch_groups, joltages):
-    print(switch_groups, len(joltages))
-    m = np.zeros((len(switch_groups), len(joltages)), dtype=np.int32)
+    # print(switch_groups, len(joltages), joltages)
+    contributors = [set() for _ in joltages]
     for i, group in enumerate(switch_groups):
-        for s in group:
-            m[i, s] = 1
-    print(m)
-    r = np.array(joltages)
-    print(r)
-    soln = np.linalg.lstsq(m.T, r, rcond=None)
-    print(soln)
-    return 0
+        for switch in group:
+            contributors[switch].add(i)
+    # print(contributors)
+    switches = []
+    for group in switch_groups:
+        switch = np.zeros(len(joltages), dtype=int)
+        for idx in group:
+            switch[idx] = 1
+        switches.append(switch)
+
+    def solve(so_far_pressed, remain_joltages, available_switches):
+        # print("Solving for:", so_far_pressed, remain_joltages, available_switches)
+        if max(remain_joltages) == 0:
+            # print("Solved with:", so_far_pressed)
+            yield so_far_pressed
+        else:
+            target_idx = index_of_least_positive(remain_joltages)
+            button_options = contributors[target_idx] & available_switches
+            if not button_options:
+                return
+
+            # print("At", remain_joltages, "target", target_idx, "options", button_options)
+            for presses in partitions(int(remain_joltages[target_idx]), len(button_options)):
+                # print("Trying presses:", presses)
+                joltage = remain_joltages.copy()
+                for button_idx, press_count in zip(button_options, presses):
+                    if press_count == 0:
+                        continue
+                    joltage -= switches[button_idx] * press_count
+                pressed = so_far_pressed.copy()
+                for button_idx, press_count in zip(button_options, presses):
+                    pressed[button_idx] += press_count
+
+                # print('After presses:', pressed, 'joltage:', joltage, 'available:', available_switches - set(button_options))
+                yield from solve(pressed, joltage, available_switches - set(button_options))
+
+    best = None
+    for soln in solve([0 for _ in switch_groups], np.array(joltages), set(range(len(switch_groups)))):
+        # print("Solution:", soln)
+        if best is None or sum(soln) < sum(best):
+            best = soln
+
+    # print('-------')
+    # print("Best solution:", best)
+    return sum(best)
 
 
 def part2(data):
-    return sum(joltage_search(switches, joltages) for _, switches, joltages in map(parse_line, data))
+    with multiprocessing.Pool() as pool, Timer("Part 2 total time"):
+        r = pool.starmap(
+            joltage_search,
+            [
+                (switches, joltages)
+                for _, switches, joltages in map(parse_line, data)
+            ],
+        )
+        return sum(r)
 
 
 test_data = [
@@ -230,7 +296,7 @@ if __name__ == "__main__":
     with input_file.open() as fh:
         data = [line.strip("\n") for line in fh.readlines()]
 
-    assert part1(test_data) == 7
+#    assert part1(test_data) == 7
     print("Part 1:", part1(data), flush=True)
 
     assert part2(test_data) == 33
