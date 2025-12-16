@@ -5,6 +5,7 @@ import multiprocessing
 import pathlib
 import re
 import time
+from typing import Dict, List, Set, Tuple
 
 import numpy as np
 
@@ -208,6 +209,7 @@ def partitions(max, n):
             for p in partitions(max - i, n - 1):
                 yield (i,) + p
 
+
 def index_of_least_positive(seq):
     idx = 0
     best = None
@@ -220,20 +222,28 @@ def index_of_least_positive(seq):
     return idx
 
 
-
-def joltage_search(switch_groups, joltages):
-    # print(switch_groups, len(joltages), joltages)
+def find_contributors(switch_groups, joltages):
     contributors = [set() for _ in joltages]
     for i, group in enumerate(switch_groups):
         for switch in group:
             contributors[switch].add(i)
-    # print(contributors)
+    return contributors
+
+
+def make_switch_vectors(switch_groups, joltages):
     switches = []
     for group in switch_groups:
         switch = np.zeros(len(joltages), dtype=int)
         for idx in group:
             switch[idx] = 1
         switches.append(switch)
+    return switches
+
+
+def joltage_search(switch_groups, joltages):
+    print(switch_groups, len(joltages), joltages)
+    contributors = find_contributors(switch_groups, joltages)
+    switches = make_switch_vectors(switch_groups, joltages)
 
     def solve(so_far_pressed, remain_joltages, available_switches):
         # print("Solving for:", so_far_pressed, remain_joltages, available_switches)
@@ -261,33 +271,118 @@ def joltage_search(switch_groups, joltages):
                 # print('After presses:', pressed, 'joltage:', joltage, 'available:', available_switches - set(button_options))
                 yield from solve(pressed, joltage, available_switches - set(button_options))
 
-    best = None
-    for soln in solve([0 for _ in switch_groups], np.array(joltages), set(range(len(switch_groups)))):
-        # print("Solution:", soln)
-        if best is None or sum(soln) < sum(best):
-            best = soln
+    jolt_array = np.array(joltages)
+    switch_set = frozenset(range(len(switch_groups)))
+    solutions = list(solve([0 for _ in switch_groups], jolt_array, switch_set))
+    print(f"{len(solutions)} for {joltages}: {[sum(s) for s in solutions]}")
+    return min(sum(soln) for soln in solutions)
 
-    # print('-------')
-    # print("Best solution:", best)
-    return sum(best)
+
+def build_joltage_switch_map(switches: List[set[int]], joltage_count: int) -> List[Set[int]]:
+    switches_for_joltage = [set() for _ in range(joltage_count)]
+    for s, switch in enumerate(switches):
+        for j in switch:
+            switches_for_joltage[j].add(s)
+    return switches_for_joltage
+
+
+@functools.cache
+def best_to_solve(targets: Tuple[int]):
+    best_value = None
+    best_idx = None
+    for i, x in enumerate(targets):
+        if x == 0:
+            continue
+        if (best_value is None) or (x < best_value):
+            best_value = x
+            best_idx = i
+    return best_idx
+
+
+def joltage_search_2(switches: List[set[int]], joltages: List[int]):
+    # switch_groups: list of sets: each set contains indices of the joltages increase by one press of that switch
+    # joltages: list of joltage targets
+    switches_for_joltage = build_joltage_switch_map(switches, len(joltages))
+
+    def solve(available_switches, targets, so_far: Dict[int, int]):
+        if max(targets) == 0:
+            assert min(targets) == 0
+            yield so_far
+            return
+        elif not available_switches:
+            return
+
+        target_indices = { i for i, j in enumerate(targets) if j > 0 }
+        print("Told available", available_switches)
+        available_switches = { s for s in available_switches if switches[s] <= target_indices }
+        print("Current available", available_switches)
+
+        # Find switches to apply.
+        joltage_to_solve = best_to_solve(tuple(targets))
+        if joltage_to_solve is None:
+            assert False
+        switches_to_apply = switches_for_joltage[joltage_to_solve] & available_switches
+        if not switches_to_apply:
+            return
+
+        # Apply switches
+        target = targets[joltage_to_solve]
+        unused_switches = available_switches - switches_to_apply
+        for counts in partitions(target, len(switches_to_apply)):
+            new_target = [n for n in targets]
+            new_presses = {}
+            for s, n in zip(switches_to_apply, counts):
+                new_presses[s] = n
+                for j in switches[s]:
+                    new_target[j] -= n
+                    assert targets[j] >= 0
+
+            for s, n in so_far.items():
+                if s in new_presses:
+                    assert s not in new_presses, f"Already had presses for {s}: {n} in {new_presses}"
+                new_presses[s] = n
+
+            yield from solve(unused_switches, new_target, new_presses)
+
+    all_switches = frozenset(range(len(switches)))
+    solutions = list(solve(all_switches, joltages, {}))
+    for sln in solutions:
+        for i, n in enumerate(sln):
+            print(f"{switches[i]} x {n}")
+        print("-------")
+    return min(sum(s) for s in solutions)
+
+
+
+
+
+# def part2(data):
+#     with multiprocessing.Pool() as pool, Timer("Part 2 total time"):
+#         r = pool.starmap(
+#             joltage_search,
+#             [
+#                 (switches, joltages)
+#                 for _, switches, joltages in map(parse_line, data)
+#             ],
+#         )
+#         return sum(r)
 
 
 def part2(data):
-    with multiprocessing.Pool() as pool, Timer("Part 2 total time"):
-        r = pool.starmap(
-            joltage_search,
-            [
-                (switches, joltages)
-                for _, switches, joltages in map(parse_line, data)
-            ],
-        )
-        return sum(r)
+    total = 0
+    for _, switches, joltages in map(parse_line, data):
+        with Timer(f"Joltage search time {switches}, {joltages}"):
+            total += joltage_search_2(switches, joltages)
+
+    return total
 
 
 test_data = [
     "[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}",
     "[...#.] (0,2,3,4) (2,3) (0,4) (0,1,2) (1,2,3,4) {7,5,12,7,2}",
     "[.###.#] (0,1,2,3,4) (0,3,4) (0,1,2,4,5) (1,2) {10,11,11,5,10,5}",
+    "[.##....##.] (0,1,2,4,5,6,7,8) (1,2,3,5,6,7,8,9) (0,2,3,4,5,6,7,8) (0,3,5) (2,3,5,6,7,8,9) (2,3,6,7) (4,5,9) (1,2,3,6,9) (1,4,5,6,7,8) (2,3,4,6,9) (1,2,4,6,7,8,9) {14,26,46,38,43,42,48,40,31,45}",
+    "[.##...##.] (1,3,6) (0,2,6,7,8) (0,5,7,8) (2,5,7) (3,4,5,6,7,8) (0,1,2,3,5,6,7) (1,2,3,4,6) (2,3,4,5) (0,1,3,5,6,7,8) {34,37,37,191,163,206,188,203,180}",
 ]
 
 
@@ -296,8 +391,8 @@ if __name__ == "__main__":
     with input_file.open() as fh:
         data = [line.strip("\n") for line in fh.readlines()]
 
-#    assert part1(test_data) == 7
+    # assert part1(test_data) == 7
     print("Part 1:", part1(data), flush=True)
 
-    assert part2(test_data) == 33
-    print("Part 2:", part2(data))
+    # assert part2(test_data) == 33
+    print("Part 2:", part2(test_data))
